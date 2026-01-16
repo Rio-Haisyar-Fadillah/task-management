@@ -130,6 +130,164 @@ function setupAuthEventListeners() {
   if (refreshTasks) {
     refreshTasks.addEventListener("click", () => app.taskView.refresh());
   }
+
+  // ============================================
+  // UI IMPROVEMENTS - Day 4 (FIXED VERSION)
+  // ============================================
+
+  // Setup loading states untuk form submissions
+  setupLoadingStates();
+
+  // Setup category filters (if exists)
+  setupCategoryFilters();
+
+  // Setup task filters (if exists)
+  setupTaskFilters();
+}
+
+/**
+ * Setup loading states untuk buttons
+ * IMPROVED: Hanya untuk button dengan data-loading="true"
+ */
+function setupLoadingStates() {
+  // Handle form submissions dengan loading state
+  const forms = document.querySelectorAll("form");
+
+  forms.forEach((form) => {
+    form.addEventListener("submit", (e) => {
+      const submitBtn = form.querySelector('button[type="submit"]');
+      if (submitBtn && !submitBtn.disabled) {
+        submitBtn.classList.add("loading");
+        submitBtn.disabled = true;
+
+        // Remove loading setelah form di-handle
+        // Timeout sebagai fallback jika promise tidak di-handle
+        const timeoutId = setTimeout(() => {
+          submitBtn.classList.remove("loading");
+          submitBtn.disabled = false;
+        }, 3000);
+
+        // Store timeout ID untuk clear nanti
+        submitBtn.dataset.timeoutId = timeoutId;
+      }
+    });
+  });
+}
+
+/**
+ * Remove loading state dari button
+ */
+function removeLoadingState(button) {
+  if (button) {
+    button.classList.remove("loading");
+    button.disabled = false;
+
+    // Clear timeout jika ada
+    if (button.dataset.timeoutId) {
+      clearTimeout(button.dataset.timeoutId);
+      delete button.dataset.timeoutId;
+    }
+  }
+}
+
+/**
+ * Setup category filters
+ */
+function setupCategoryFilters() {
+  const categoryButtons = document.querySelectorAll(".category-btn");
+
+  categoryButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      // Toggle active state
+      categoryButtons.forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+
+      const category = btn.dataset.category;
+
+      // Filter tasks by category
+      if (app.taskView && typeof app.taskView.filterByCategory === "function") {
+        app.taskView.filterByCategory(category);
+      } else {
+        // Fallback: manual filter
+        filterTasksByCategory(category);
+      }
+    });
+  });
+}
+
+/**
+ * Setup task filters (status, priority)
+ */
+function setupTaskFilters() {
+  const filterButtons = document.querySelectorAll(".filter-btn");
+
+  filterButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      // Toggle active state
+      filterButtons.forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+
+      const filter = btn.dataset.filter;
+
+      // Apply filter
+      if (app.taskView && typeof app.taskView.filterTasks === "function") {
+        app.taskView.filterTasks(filter);
+      } else {
+        // Fallback: manual filter
+        filterTasksByStatus(filter);
+      }
+    });
+  });
+}
+
+/**
+ * Filter tasks by category (fallback implementation)
+ */
+function filterTasksByCategory(category) {
+  const taskItems = document.querySelectorAll(".task-item");
+
+  taskItems.forEach((item) => {
+    const taskCategory = item.dataset.category;
+
+    if (category === "all" || taskCategory === category) {
+      item.style.display = "";
+    } else {
+      item.style.display = "none";
+    }
+  });
+}
+
+/**
+ * Filter tasks by status (fallback implementation)
+ */
+function filterTasksByStatus(filter) {
+  const taskItems = document.querySelectorAll(".task-item");
+
+  taskItems.forEach((item) => {
+    const isCompleted = item.classList.contains("completed");
+    const priority = item.dataset.priority;
+
+    let shouldShow = false;
+
+    switch (filter) {
+      case "all":
+        shouldShow = true;
+        break;
+      case "pending":
+        shouldShow = !isCompleted;
+        break;
+      case "completed":
+        shouldShow = isCompleted;
+        break;
+      case "high":
+        shouldShow = priority === "high";
+        break;
+      default:
+        shouldShow = true;
+    }
+
+    item.style.display = shouldShow ? "" : "none";
+  });
 }
 
 /**
@@ -137,6 +295,7 @@ function setupAuthEventListeners() {
  */
 function handleLogin() {
   const usernameInput = document.getElementById("usernameInput");
+  const loginBtn = document.getElementById("loginBtn");
   const username = usernameInput.value.trim();
 
   if (!username) {
@@ -144,27 +303,42 @@ function handleLogin() {
     return;
   }
 
-  const response = app.userController.login(username);
-
-  if (response.success) {
-    app.currentUser = response.data;
-
-    // Set current user di task controller
-    app.taskController.setCurrentUser(app.currentUser.id);
-
-    // Show main content
-    showMainContent();
-
-    // Load user list untuk assign dropdown
-    loadUserListForAssign();
-
-    // Refresh views
-    app.taskView.refresh();
-
-    showMessage(response.message, "success");
-  } else {
-    showMessage(response.error, "error");
+  // Add loading state
+  if (loginBtn) {
+    loginBtn.classList.add("loading");
+    loginBtn.disabled = true;
   }
+
+  // Simulate async operation
+  setTimeout(() => {
+    const response = app.userController.login(username);
+
+    if (response.success) {
+      app.currentUser = response.data;
+
+      // Set current user di task controller
+      app.taskController.setCurrentUser(app.currentUser.id);
+
+      // Show main content
+      showMainContent();
+
+      // Load user list untuk assign dropdown
+      loadUserListForAssign();
+
+      // Refresh views
+      app.taskView.refresh();
+
+      showMessage(response.message, "success");
+    } else {
+      showMessage(response.error, "error");
+    }
+
+    // Remove loading state
+    if (loginBtn) {
+      loginBtn.classList.remove("loading");
+      loginBtn.disabled = false;
+    }
+  }, 300);
 }
 
 /**
@@ -191,6 +365,12 @@ function showRegisterModal() {
   const modal = document.getElementById("registerModal");
   if (modal) {
     modal.style.display = "flex";
+
+    // Focus on first input
+    const firstInput = modal.querySelector("input");
+    if (firstInput) {
+      setTimeout(() => firstInput.focus(), 100);
+    }
   }
 }
 
@@ -207,6 +387,10 @@ function hideRegisterModal() {
   const form = document.getElementById("registerForm");
   if (form) {
     form.reset();
+
+    // Remove loading state dari submit button
+    const submitBtn = form.querySelector('button[type="submit"]');
+    removeLoadingState(submitBtn);
   }
 }
 
@@ -223,20 +407,28 @@ function handleRegister(event) {
     fullName: formData.get("fullName")?.trim(),
   };
 
-  const response = app.userController.register(userData);
+  const submitBtn = event.target.querySelector('button[type="submit"]');
 
-  if (response.success) {
-    hideRegisterModal();
-    showMessage(response.message, "success");
+  // Simulate async operation
+  setTimeout(() => {
+    const response = app.userController.register(userData);
 
-    // Auto-fill username untuk login
-    const usernameInput = document.getElementById("usernameInput");
-    if (usernameInput) {
-      usernameInput.value = userData.username;
+    if (response.success) {
+      hideRegisterModal();
+      showMessage(response.message, "success");
+
+      // Auto-fill username untuk login
+      const usernameInput = document.getElementById("usernameInput");
+      if (usernameInput) {
+        usernameInput.value = userData.username;
+      }
+    } else {
+      showMessage(response.error, "error");
     }
-  } else {
-    showMessage(response.error, "error");
-  }
+
+    // Remove loading state
+    removeLoadingState(submitBtn);
+  }, 300);
 }
 
 /**
@@ -325,8 +517,10 @@ function showOverdueTasks() {
       showMessage("Tidak ada task yang overdue", "info");
     } else {
       showMessage(`Ditemukan ${response.count} task yang overdue`, "warning");
-      // Filter view untuk menampilkan overdue tasks
-      // Implementasi ini bisa diperbaiki dengan menambah filter khusus
+      // Apply filter to show only overdue tasks
+      if (app.taskView && typeof app.taskView.filterOverdue === "function") {
+        app.taskView.filterOverdue();
+      }
     }
   } else {
     showMessage(response.error, "error");
@@ -347,6 +541,10 @@ function showDueSoonTasks() {
         `Ditemukan ${response.count} task yang akan due dalam 3 hari`,
         "warning"
       );
+      // Apply filter to show only due soon tasks
+      if (app.taskView && typeof app.taskView.filterDueSoon === "function") {
+        app.taskView.filterDueSoon();
+      }
     }
   } else {
     showMessage(response.error, "error");
@@ -357,23 +555,37 @@ function showDueSoonTasks() {
  * Export app data
  */
 function exportAppData() {
-  const exportData = app.storage.exportData();
+  const exportBtn = document.getElementById("exportDataBtn");
 
-  if (exportData) {
-    const dataStr = JSON.stringify(exportData, null, 2);
-    const dataBlob = new Blob([dataStr], { type: "application/json" });
-
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(dataBlob);
-    link.download = `task-app-backup-${
-      new Date().toISOString().split("T")[0]
-    }.json`;
-    link.click();
-
-    showMessage("Data berhasil diekspor", "success");
-  } else {
-    showMessage("Gagal mengekspor data", "error");
+  if (exportBtn) {
+    exportBtn.classList.add("loading");
+    exportBtn.disabled = true;
   }
+
+  setTimeout(() => {
+    const exportData = app.storage.exportData();
+
+    if (exportData) {
+      const dataStr = JSON.stringify(exportData, null, 2);
+      const dataBlob = new Blob([dataStr], { type: "application/json" });
+
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(dataBlob);
+      link.download = `task-app-backup-${
+        new Date().toISOString().split("T")[0]
+      }.json`;
+      link.click();
+
+      showMessage("Data berhasil diekspor", "success");
+    } else {
+      showMessage("Gagal mengekspor data", "error");
+    }
+
+    if (exportBtn) {
+      exportBtn.classList.remove("loading");
+      exportBtn.disabled = false;
+    }
+  }, 500);
 }
 
 /**
@@ -441,6 +653,8 @@ if (typeof module !== "undefined" && module.exports) {
     handleLogin,
     handleLogout,
     handleRegister,
+    setupCategoryFilters,
+    setupTaskFilters,
     app,
   };
 }
